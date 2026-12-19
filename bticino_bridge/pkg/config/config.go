@@ -454,6 +454,7 @@ func GetDefaultConfig() *Config {
 			RecordingPath:        "/home/bticino/cfg/extra/recordings",
 			MaxDuration:          60,
 			AutoStopOnLastClient: true,
+			LiveOnCall:           true,
 		},
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/brutella/hap"
 	"github.com/brutella/hap/accessory"
 	"github.com/sirupsen/logrus"
+	"net/http"
 
 	"bticino_bridge/pkg/events"
 )
@@ -136,12 +137,8 @@ func (b *BticinoBridge) initializeAccessories() error {
 	}
 	b.accessories = append(b.accessories, b.lock.A)
 
-	// Create camera accessory
-	b.camera, err = NewCameraAccessory(b.logger)
-	if err != nil {
-		return fmt.Errorf("failed to create camera accessory: %w", err)
-	}
-	b.accessories = append(b.accessories, b.camera.Camera.A)
+	// Camera eliminada: la libreria hap no soporta video HomeKit.
+	// La camara real la expondra la Raspberry con Camera UI.
 
 	b.stats.AccessoriesCount = len(b.accessories)
 
@@ -308,6 +305,21 @@ func (b *BticinoBridge) handleDoorbellEvent(eventName string, event *events.Even
 			if state, ok := event.Data.(string); ok && state == "ON" {
 				b.doorbell.Ring()
 			}
+		case "doorbell.pressed":
+			// Evento del monitor del bus OWN (main.go): la pulsacion es el hecho
+			b.doorbell.Ring()
+			// Avisar a la camara Portal (Homebridge, Pi) para popup en ATV
+			go func() {
+				client := &http.Client{Timeout: 30 * time.Second}
+				// Change this: address of the Portal camera service (example value)
+				resp, err := client.Post("http://192.168.1.100:8182/doorbell", "text/plain", nil)
+				if err != nil {
+					b.logger.WithError(err).Warn("No se pudo avisar a la camara Portal")
+					return
+				}
+				resp.Body.Close()
+				b.logger.Info("Camara Portal avisada via HTTP (popup ATV)")
+			}()
 		}
 	}
 }

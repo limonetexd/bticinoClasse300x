@@ -1,19 +1,23 @@
 package homekit
 
 import (
+	"time"
+
 	"github.com/brutella/hap/accessory"
 	"github.com/brutella/hap/service"
 	"github.com/sirupsen/logrus"
 )
 
-// DoorbellAccessory represents a HomeKit doorbell using a switch
+// DoorbellAccessory: timbre HomeKit real + sensor de movimiento
 type DoorbellAccessory struct {
 	*accessory.A
-	Switch *service.Switch
-	logger *logrus.Logger
+	Doorbell    *service.Doorbell
+	Motion      *service.MotionSensor
+	logger      *logrus.Logger
+	motionTimer *time.Timer
 }
 
-// NewDoorbellAccessory creates a new doorbell accessory
+// NewDoorbellAccessory crea timbre real (Doorbell + MotionSensor)
 func NewDoorbellAccessory(logger *logrus.Logger) (*DoorbellAccessory, error) {
 	info := accessory.Info{
 		Name:         "BTicino Doorbell",
@@ -22,26 +26,40 @@ func NewDoorbellAccessory(logger *logrus.Logger) (*DoorbellAccessory, error) {
 		SerialNumber: "DOORBELL-001",
 	}
 
-	acc := accessory.New(info, accessory.TypeOther)
+	acc := accessory.New(info, accessory.TypeVideoDoorbell)
 
-	// Add switch service for doorbell
-	switchService := service.NewSwitch()
-	acc.AddS(switchService.S)
+	// Servicio Doorbell: dispara la notificacion de timbre en iOS/watchOS
+	doorbellService := service.NewDoorbell()
+	acc.AddS(doorbellService.S)
 
-	doorbell := &DoorbellAccessory{
-		A:      acc,
-		Switch: switchService,
-		logger: logger,
-	}
+	// Sensor de movimiento: para automatizaciones y Apple TV
+	motionService := service.NewMotionSensor()
+	acc.AddS(motionService.S)
 
-	// Set up switch callback - simplified version without callback
-	// The HAP library will handle the switch updates
-
-	return doorbell, nil
+	return &DoorbellAccessory{
+		A:        acc,
+		Doorbell: doorbellService,
+		Motion:   motionService,
+		logger:   logger,
+	}, nil
 }
 
-// Ring triggers the doorbell ring event
+// Ring dispara evento de timbre (pulsacion simple) y activa motion 10s
 func (d *DoorbellAccessory) Ring() {
 	d.logger.Info("Doorbell ring detected - updating HomeKit")
-	d.Switch.On.SetValue(true)
+
+	// 0 = pulsacion simple -> notificacion de timbre
+	// La notificacion de timbre la emite la camara Portal (Homebridge/Pi),
+	// que anade imagen y popup en ATV. Aqui solo actualizamos motion para
+	// automatizaciones; NO disparamos ProgrammableSwitchEvent (evita doble aviso).
+	_ = d.Doorbell
+
+	// Motion ON, auto-OFF a los 10 segundos
+	d.Motion.MotionDetected.SetValue(true)
+	if d.motionTimer != nil {
+		d.motionTimer.Stop()
+	}
+	d.motionTimer = time.AfterFunc(10*time.Second, func() {
+		d.Motion.MotionDetected.SetValue(false)
+	})
 }
