@@ -136,7 +136,7 @@ echo "Transferring VERSION file..."
 cat VERSION | ssh "$REMOTE" "cat > $REMOTE_DIR/VERSION"
 log_success "VERSION file transferred"
 
-base64 bticino_bridge | ssh "$REMOTE" "cd $REMOTE_DIR && base64 -d > bticino_bridge.new && chmod +x bticino_bridge.new"
+base64 < bticino_bridge | ssh "$REMOTE" "cd $REMOTE_DIR && base64 -d > bticino_bridge.new && chmod +x bticino_bridge.new"
 log_success "Binary transferred"
 
 # Backup
@@ -154,11 +154,11 @@ if [ "$SKIP_WEB" = false ] && [ -d "web/dist" ]; then
     log "Transferring Svelte web files..."
     ssh "$REMOTE" "cd $REMOTE_DIR && mkdir -p web/dist/assets"
     # Copiar archivos con base64 (más confiable que scp)
-    base64 web/dist/index.html | ssh "$REMOTE" "base64 -d > $REMOTE_DIR/web/dist/index.html"
+    base64 < web/dist/index.html | ssh "$REMOTE" "base64 -d > $REMOTE_DIR/web/dist/index.html"
     for file in web/dist/assets/*; do
         if [ -f "$file" ]; then
             filename=$(basename "$file")
-            base64 "$file" | ssh "$REMOTE" "base64 -d > $REMOTE_DIR/web/dist/assets/$filename"
+            base64 < "$file" | ssh "$REMOTE" "base64 -d > $REMOTE_DIR/web/dist/assets/$filename"
         fi
     done
     log_success "Svelte web files transferred"
